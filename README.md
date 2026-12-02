@@ -41,14 +41,15 @@ uv run --extra pdf mount-your-own-skis check-template ~/Downloads/V-CREST.pdf bi
 
 ## The rod jig
 
-Separate toe and heel pieces clip onto two ½" rods (hook onto the right rod, swing down onto the left) and lock
-with a set screw. Each piece has:
+Separate toe and heel pieces clip onto two ½" rods (hook onto the right rod, swing down onto the left). The length of
+each piece along the rods is set in the feature dialog, per end, as a margin beyond the outermost hole centres.
+Each piece has:
 
 - drill bushing holes, either **press-fit** (11.95 mm for 12 mm metal bushings) or **printed** (7.98 mm guide hole
   in a cone rising 15 mm above the jig),
 - a **through-window centred on the datum** with debossed crosshairs, to sight the lines marked on the ski:
   the toe datum (pin axis / boot toe) and the heel datum (rear end of the boot heel insert),
-- raised edge arrows on the datum line.
+- debossed arrows on both side edges, joined to the window by the debossed datum line.
 
 The heel window carries an **adjustment scale** spanning the binding's `heel_adjust_length` (1 mm ticks, 5 mm majors).
 Line the ski's heel-insert line up with the centre to mount at mid-adjustment, or with another tick to mount

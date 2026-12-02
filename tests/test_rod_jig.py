@@ -18,12 +18,28 @@ def test_every_binding_fits(binding):
     binding_layout(binding, JIG)  # raises on any collision
 
 
-def test_blocks_contain_holes_and_datum():
+def test_block_follows_margins():
     for piece in binding_layout(VCREST, JIG):
         ys = [y for _, y in piece.holes]
-        assert piece.front >= max(ys) + JIG.block_margin - 1e-9
-        assert piece.rear <= min(ys) - JIG.block_margin + 1e-9
-        assert piece.rear < 0 < piece.front
+        front, rear = piece.block(25.0, 30.0)
+        assert front >= max(ys) + 25.0 - 1e-9
+        assert rear <= min(ys) - 30.0 + 1e-9
+
+
+def test_short_margins_still_hold_marks_and_datum():
+    for piece in binding_layout(VCREST, JIG):
+        front, rear = piece.block(0.0, 0.0)
+        assert rear < 0 < front
+        for x0, y0, x1, y1 in piece.mark_rects() + [piece.window_rect()]:
+            assert rear < y0 and y1 < front
+
+
+def test_datum_lines_run_into_arrows():
+    for piece in binding_layout(VCREST, JIG):
+        tips = [JIG.edge_x - JIG.arrow_depth, -(JIG.edge_x - JIG.arrow_depth)]
+        datum_lines = [r for r in piece.deboss_rects if r[1] < 0 < r[3] and r[2] - r[0] > JIG.crosshair_length]
+        assert len(datum_lines) == 2
+        assert max(r[2] for r in datum_lines) > tips[0] and min(r[0] for r in datum_lines) < tips[1]
 
 
 def test_heel_scale_spans_adjustment_range():
@@ -55,9 +71,25 @@ def test_render_has_no_placeholders_and_injects_holes():
     assert "{{" not in fs
     assert fs.startswith("FeatureScript ")
     assert '"Rod jig - ATK V-Crest 10"' in fs
+    assert "set_screw" not in fs and "setScrew" not in fs
     assert "[-15, 13.5], [15, 13.5], [-22.5, -21.7], [22.5, -21.7]" in fs
     assert "[-22.5, 10.6], [22.5, 10.6], [-12.5, -48.8], [12.5, -48.8]" in fs
     # braces balance (cheap syntax sanity check for the generated file)
     stripped = re.sub(r'"(?:[^"\\]|\\.)*"', "", fs)
     assert stripped.count("{") == stripped.count("}")
     assert stripped.count("[") == stripped.count("]")
+
+
+def test_window_walls_carry_every_mark():
+    toe, heel = binding_layout(VCREST, JIG)
+    # toe: datum line on both side walls + centreline on both end walls
+    assert len(toe.wall_rects) == 4
+    # heel: datum + every non-centre tick on both side walls, + centreline on both end walls
+    n_ticks = round(VCREST.geometry.heel_adjust_length / JIG.tick_step)  # ticks excluding centre
+    assert len(heel.wall_rects) == 2 * (n_ticks + 1) + 2
+    for piece in (toe, heel):
+        w, l = piece.window[0] / 2, piece.window[1] / 2
+        for x0, y0, x1, y1 in piece.wall_rects:
+            on_side = x0 < w < x1 or x0 < -w < x1
+            on_end = y0 < l < y1 or y0 < -l < y1
+            assert on_side or on_end

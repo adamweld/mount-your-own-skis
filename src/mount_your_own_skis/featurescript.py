@@ -40,10 +40,11 @@ def _map(entries: list[tuple[str, str]], indent: str) -> str:
 def _piece(piece: PieceLayout) -> str:
     entries = [
         ("holes", "[" + ", ".join(_numbers(h) for h in piece.holes) + "]"),
-        ("front", fmt(piece.front)),
-        ("rear", fmt(piece.rear)),
+        ("min_front", fmt(piece.min_front)),
+        ("min_rear", fmt(piece.min_rear)),
         ("window", _numbers(piece.window)),
         ("deboss_rects", "[\n" + ",\n".join(" " * 12 + _numbers(r) for r in piece.deboss_rects) + "\n        ]"),
+        ("wall_rects", "[\n" + ",\n".join(" " * 12 + _numbers(r) for r in piece.wall_rects) + "\n        ]"),
         ("deboss_labels", "[" + ", ".join(_label(l) for l in piece.deboss_labels) + "]"),
         ("front_text", _label(piece.front_text)),
     ]
@@ -65,6 +66,7 @@ def render_rod_jig(binding: Binding, jig: RodJig, header: str = "Generated file:
         "press_fit_hole_diameter": fmt(jig.press_fit_hole_diameter),
         "printed_hole_diameter": fmt(jig.printed_hole_diameter),
         "printed_cone_height": fmt(jig.printed_cone_height),
+        "block_margin": fmt(jig.block_margin),
     }
     template = resources.files(__package__).joinpath("templates", TEMPLATE).read_text()
 

@@ -17,9 +17,8 @@ floor_below_rod = 2.0          # flat bottom below the rods
 hook_offset = 2.0              # hook tip offset from the right rod centre
 
 [blocks]
-block_margin = 20.0            # block extends this far beyond the outermost hole centres
+block_margin = 20.0            # default block length beyond the outermost hole centres (editable per end in the dialog)
 datum_margin = 4.0             # extra material beyond the alignment marks
-set_screw_diameter = 2.8       # side hole into the right rod pocket
 layout_spacing = 280.0         # toe datum to heel datum in the model only (not a mount value)
 
 [bushings]
@@ -30,8 +29,8 @@ printed_cone_base_diameter = 20.0
 printed_cone_top_diameter = 13.0
 
 [windows]                      # through-windows for sighting the lines marked on the ski
-toe_window_width = 8.0         # across the ski
-toe_window_length = 16.0       # along the ski
+toe_window_width = 16.0        # across the ski (limited by the printed cone footprints of the front toe holes)
+toe_window_length = 8.0        # along the ski
 heel_window_width = 16.0
 heel_window_margin = 2.0       # beyond each end of the adjustment scale
 window_corner_radius = 2.0
@@ -46,10 +45,10 @@ tick_minor_length = 1.5
 tick_major_length = 3.0
 tick_major_every = 5.0
 label_height = 2.5             # debossed SHORT / LONG
-raised_height = 0.5            # raised edge arrows and "front" text
-arrow_depth = 5.0              # edge arrow, edge to tip
+raised_height = 0.5            # raised "front" text
+arrow_depth = 5.0              # debossed edge arrow, edge to tip
 front_text_height = 5.0
-mark_clearance = 0.5           # min gap between any mark and a hole / cone footprint
+mark_clearance = 0.25          # min gap between any debossed mark and a hole / printed cone footprint
 
 [heel_rest]                    # optional L-shaped boot heel rest on the heel datum
 heel_rest_width = 20.0

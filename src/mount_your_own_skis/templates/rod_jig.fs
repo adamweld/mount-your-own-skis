@@ -13,13 +13,16 @@ import(path : "onshape/std/common.fs", version : "3132.0");
 const JIG = {{JIG_MAP}};
 
 // Per-piece layout (mm), relative to each piece's datum.
-//   holes: [x, y] hole centres   front/rear: block faces (y)   window: [width, length] centred on the datum
-//   deboss_rects: [x0, y0, x1, y1]   deboss_labels / front_text: [text, x0, y0, x1, y1]
+//   holes: [x, y] hole centres   min_front/min_rear: block must reach at least this far (marks, window, rest)
+//   window: [width, length] centred on the datum
+//   deboss_rects: [x0, y0, x1, y1] cut from the top   wall_rects: [x0, y0, x1, y1] cut full height down the window walls
+//   deboss_labels / front_text: [text, x0, y0, x1, y1]
 const LAYOUT = {{LAYOUT_MAP}};
 
 const PRESS_FIT_HOLE_BOUNDS = { (millimeter) : [1, {{press_fit_hole_diameter}}, 50] } as LengthBoundSpec;
 const PRINTED_HOLE_BOUNDS = { (millimeter) : [1, {{printed_hole_diameter}}, 50] } as LengthBoundSpec;
 const CONE_HEIGHT_BOUNDS = { (millimeter) : [0, {{printed_cone_height}}, 100] } as LengthBoundSpec;
+const BLOCK_MARGIN_BOUNDS = { (millimeter) : [0, {{block_margin}}, 500] } as LengthBoundSpec;
 
 export enum BushingType
 {
@@ -46,6 +49,17 @@ export const rodJig = defineFeature(function(context is Context, id is Id, defin
             isLength(definition.guide_hole_diameter, PRINTED_HOLE_BOUNDS);
             annotation { "Name" : "Cone height above jig" }
             isLength(definition.cone_height, CONE_HEIGHT_BOUNDS);
+        }
+        annotation { "Group Name" : "Block length (from outermost hole centres)", "Collapsed By Default" : true }
+        {
+            annotation { "Name" : "Toe jig: front" }
+            isLength(definition.toe_front_margin, BLOCK_MARGIN_BOUNDS);
+            annotation { "Name" : "Toe jig: rear" }
+            isLength(definition.toe_rear_margin, BLOCK_MARGIN_BOUNDS);
+            annotation { "Name" : "Heel jig: front" }
+            isLength(definition.heel_front_margin, BLOCK_MARGIN_BOUNDS);
+            annotation { "Name" : "Heel jig: rear" }
+            isLength(definition.heel_rear_margin, BLOCK_MARGIN_BOUNDS);
         }
         annotation { "Name" : "Alignment windows", "Default" : true }
         definition.windows is boolean;
@@ -77,6 +91,13 @@ export const rodJig = defineFeature(function(context is Context, id is Id, defin
             throw regenError("Guide hole must be smaller than the cone top diameter (" ~ toString(J.printed_cone_top_diameter / mm) ~ " mm)", ["guide_hole_diameter"]);
         if (definition.windows && definition.heel_rest)
             throw regenError("The heel rest covers the heel alignment window: turn one of them off", ["heel_rest", "windows"]);
+        // Each block end must fully support the bushing (or the printed cone base) of the outermost hole row
+        const minMargin = printed ? J.printed_cone_base_diameter / 2 : definition.bushing_hole_diameter / 2 + J.min_wall;
+        for (var key in ["toe_front_margin", "toe_rear_margin", "heel_front_margin", "heel_rear_margin"])
+        {
+            if (definition[key] < minMargin)
+                throw regenError("Block length must be at least " ~ toString(roundToPrecision(minMargin / mm, 2)) ~ " mm beyond the hole centres", [key]);
+        }
 
         if (definition.show_rods)
         {
@@ -91,8 +112,10 @@ export const rodJig = defineFeature(function(context is Context, id is Id, defin
 
         const toeDatumY = J.layout_spacing / 2;
         const heelDatumY = -J.layout_spacing / 2;
-        buildPiece(context, id + "toe", J, LAYOUT.toe, toeDatumY, settings, false, "Toe jig");
-        buildPiece(context, id + "heel", J, LAYOUT.heel, heelDatumY, settings, definition.heel_rest, "Heel jig");
+        buildPiece(context, id + "toe", J, LAYOUT.toe, toeDatumY, settings, definition.toe_front_margin, definition.toe_rear_margin,
+            false, "Toe jig");
+        buildPiece(context, id + "heel", J, LAYOUT.heel, heelDatumY, settings, definition.heel_front_margin, definition.heel_rear_margin,
+            definition.heel_rest, "Heel jig");
 
         if (definition.fit_plates)
         {
@@ -104,6 +127,10 @@ export const rodJig = defineFeature(function(context is Context, id is Id, defin
             bushing_hole_diameter : {{press_fit_hole_diameter}} * millimeter,
             guide_hole_diameter : {{printed_hole_diameter}} * millimeter,
             cone_height : {{printed_cone_height}} * millimeter,
+            toe_front_margin : {{block_margin}} * millimeter,
+            toe_rear_margin : {{block_margin}} * millimeter,
+            heel_front_margin : {{block_margin}} * millimeter,
+            heel_rear_margin : {{block_margin}} * millimeter,
             windows : true,
             heel_rest : false,
             show_rods : true,
@@ -127,15 +154,24 @@ function ang(center is Vector, p is Vector) returns number
     return atan2(p[1] - center[1], p[0] - center[0]) / radian;
 }
 
-// One jig piece: saddle profile, printed cones, raised marks, optional heel rest; then all cuts in one boolean.
+// One jig piece: saddle profile, printed cones, raised text, optional heel rest; then all cuts in one boolean.
+// The block runs from frontMargin ahead of the front hole row to rearMargin behind the rear row, extended if needed
+// to hold the window, marks and heel rest.
 function buildPiece(context is Context, id is Id, J is map, piece is map, datumY is ValueWithUnits, settings is map,
-    heelRest is boolean, name is string)
+    frontMargin is ValueWithUnits, rearMargin is ValueWithUnits, heelRest is boolean, name is string)
 {
     const mm = millimeter;
     const b = settings.b;
     const topZ = settings.topZ;
-    const yFront = datumY + piece.front * mm;
-    const yRear = datumY + piece.rear * mm;
+    var maxHoleY = piece.holes[0][1] * mm;
+    var minHoleY = maxHoleY;
+    for (var h in piece.holes)
+    {
+        maxHoleY = max(maxHoleY, h[1] * mm);
+        minHoleY = min(minHoleY, h[1] * mm);
+    }
+    const yFront = datumY + max(maxHoleY + frontMargin, piece.min_front * mm);
+    const yRear = datumY + min(minHoleY - rearMargin, piece.min_rear * mm);
     const edgeX = J.rod_spacing / 2 + J.side_margin;
 
     const body = buildProfile(context, id, J, yFront, yRear, b, topZ);
@@ -155,8 +191,8 @@ function buildPiece(context is Context, id is Id, J is map, piece is map, datumY
             adds = append(adds, qCreatedBy(id + ("cone" ~ i), EntityType.BODY));
         }
     }
-    // Raised arrows on both side edges pointing at the datum, plus optional raised text
-    adds = append(adds, raisedMarks(context, id + "raised", J, piece, datumY, edgeX, topZ));
+    if (piece.front_text != undefined)
+        adds = append(adds, raisedText(context, id + "raised", J, piece.front_text, datumY, topZ));
     if (heelRest)
         adds = append(adds, heelRestBody(context, id + "rest", J, datumY, topZ));
     opBoolean(context, id + "add", { "tools" : qUnion(adds), "operationType" : BooleanOperationType.UNION });
@@ -173,13 +209,8 @@ function buildPiece(context is Context, id is Id, J is map, piece is map, datumY
                     "radius" : settings.holeDiameter / 2 });
         tools = append(tools, qCreatedBy(id + ("hole" ~ i), EntityType.BODY));
     }
-    // Set screw: right side face into the right rod pocket, mid-block, at rod-axis height
-    const yc = (yFront + yRear) / 2;
-    fCylinder(context, id + "setScrew", {
-                "bottomCenter" : vector(J.rod_spacing / 2, yc, 0 * mm),
-                "topCenter" : vector(edgeX + 1 * mm, yc, 0 * mm),
-                "radius" : J.set_screw_diameter / 2 });
-    tools = append(tools, qCreatedBy(id + "setScrew", EntityType.BODY));
+    // Debossed arrows on both side edges pointing at the datum line (always cut, with or without windows)
+    tools = append(tools, debossArrows(context, id + "arrows", J, datumY, edgeX, topZ));
 
     if (settings.windows)
     {
@@ -191,6 +222,14 @@ function buildPiece(context is Context, id is Id, J is map, piece is map, datumY
                         "corner1" : vector(r[0] * mm, r[1] * mm + datumY, topZ - J.deboss_depth),
                         "corner2" : vector(r[2] * mm, r[3] * mm + datumY, topZ + 1 * mm) });
             tools = append(tools, qCreatedBy(id + ("deboss" ~ i), EntityType.BODY));
+        }
+        for (var i = 0; i < size(piece.wall_rects); i += 1)
+        {
+            const r = piece.wall_rects[i];
+            fCuboid(context, id + ("wall" ~ i), {
+                        "corner1" : vector(r[0] * mm, r[1] * mm + datumY, -b - 1 * mm),
+                        "corner2" : vector(r[2] * mm, r[3] * mm + datumY, topZ + 1 * mm) });
+            tools = append(tools, qCreatedBy(id + ("wall" ~ i), EntityType.BODY));
         }
         if (size(piece.deboss_labels) > 0)
             tools = append(tools, debossText(context, id + "labels", J, piece.deboss_labels, datumY, topZ));
@@ -250,38 +289,51 @@ function buildProfile(context is Context, id is Id, J is map, yFront is ValueWit
     return qCreatedBy(id + "profile", EntityType.BODY);
 }
 
-// Arrowheads on both side edges pointing at the datum line, plus the piece's raised text; returns the new bodies.
-function raisedMarks(context is Context, id is Id, J is map, piece is map, datumY is ValueWithUnits, edgeX is ValueWithUnits,
-    topZ is ValueWithUnits) returns Query
+// Raised text on the top face; returns the new body.
+function raisedText(context is Context, id is Id, J is map, t is array, datumY is ValueWithUnits, topZ is ValueWithUnits) returns Query
 {
     const sk = newSketchOnPlane(context, id + "sketch", { "sketchPlane" : plane(vector(0 * meter, 0 * meter, topZ), vector(0, 0, 1)) });
-    const depth = J.arrow_depth;
-    const half = depth * tan(25 * degree); // 50 degree arrowhead
-    for (var s in [-1, 1])
-    {
-        const tag = s > 0 ? "R" : "L";
-        const base0 = vector(s * edgeX, datumY - half);
-        const base1 = vector(s * edgeX, datumY + half);
-        const tip = vector(s * (edgeX - depth), datumY);
-        skLineSegment(sk, "a" ~ tag ~ "0", { "start" : base0, "end" : tip });
-        skLineSegment(sk, "a" ~ tag ~ "1", { "start" : tip, "end" : base1 });
-        skLineSegment(sk, "a" ~ tag ~ "2", { "start" : base1, "end" : base0 });
-    }
-    if (piece.front_text != undefined)
-    {
-        const t = piece.front_text;
-        skText(sk, "text", {
-                    "text" : t[0],
-                    "fontName" : "OpenSans-Regular.ttf",
-                    "firstCorner" : at([t[1], t[2]], datumY),
-                    "secondCorner" : at([t[3], t[4]], datumY) });
-    }
+    skText(sk, "text", {
+                "text" : t[0],
+                "fontName" : "OpenSans-Regular.ttf",
+                "firstCorner" : at([t[1], t[2]], datumY),
+                "secondCorner" : at([t[3], t[4]], datumY) });
     skSolve(sk);
     opExtrude(context, id + "extrude", {
                 "entities" : qSketchRegion(id + "sketch"),
                 "direction" : vector(0, 0, 1),
                 "endBound" : BoundingType.BLIND,
                 "endDepth" : J.raised_height });
+    opDeleteBodies(context, id + "delSketch", { "entities" : qCreatedBy(id + "sketch", EntityType.BODY) });
+    return qCreatedBy(id + "extrude", EntityType.BODY);
+}
+
+// 50 degree arrowheads on both side edges pointing at the datum line; returns cutting tools.
+function debossArrows(context is Context, id is Id, J is map, datumY is ValueWithUnits, edgeX is ValueWithUnits,
+    topZ is ValueWithUnits) returns Query
+{
+    const lift = 0.1 * millimeter;
+    const over = 0.5 * millimeter; // run past the side face so the arrow opens cleanly onto the edge
+    const sk = newSketchOnPlane(context, id + "sketch", { "sketchPlane" : plane(vector(0 * meter, 0 * meter, topZ + lift), vector(0, 0, 1)) });
+    const depth = J.arrow_depth;
+    const slope = tan(25 * degree);
+    for (var s in [-1, 1])
+    {
+        const tag = s > 0 ? "R" : "L";
+        const half = (depth + over) * slope;
+        const base0 = vector(s * (edgeX + over), datumY - half);
+        const base1 = vector(s * (edgeX + over), datumY + half);
+        const tip = vector(s * (edgeX - depth), datumY);
+        skLineSegment(sk, "a" ~ tag ~ "0", { "start" : base0, "end" : tip });
+        skLineSegment(sk, "a" ~ tag ~ "1", { "start" : tip, "end" : base1 });
+        skLineSegment(sk, "a" ~ tag ~ "2", { "start" : base1, "end" : base0 });
+    }
+    skSolve(sk);
+    opExtrude(context, id + "extrude", {
+                "entities" : qSketchRegion(id + "sketch"),
+                "direction" : vector(0, 0, -1),
+                "endBound" : BoundingType.BLIND,
+                "endDepth" : J.deboss_depth + lift });
     opDeleteBodies(context, id + "delSketch", { "entities" : qCreatedBy(id + "sketch", EntityType.BODY) });
     return qCreatedBy(id + "extrude", EntityType.BODY);
 }

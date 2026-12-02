@@ -19,7 +19,7 @@ SCHEMA_VERSION = 1
 REQUIRED_KEYS = (
     "rod_diameter", "rod_spacing", "rod_length",
     "profile_height", "side_margin", "floor_below_rod", "hook_offset",
-    "block_margin", "datum_margin", "set_screw_diameter", "layout_spacing",
+    "block_margin", "datum_margin", "layout_spacing",
     "press_fit_hole_diameter", "printed_hole_diameter", "printed_cone_height",
     "printed_cone_base_diameter", "printed_cone_top_diameter",
     "toe_window_width", "toe_window_length", "heel_window_width", "heel_window_margin",
@@ -101,19 +101,26 @@ class PieceLayout:
     """One jig piece, all coordinates relative to its datum."""
     name: str
     holes: list[Point]
-    front: float                     # block front face (y)
-    rear: float                      # block rear face (y)
+    min_front: float                 # block front face must be at least this far forward (marks, window, rest)
+    min_rear: float                  # block rear face must be at least this far back
     window: tuple[float, float]      # (width across, length along), centred on the datum
     deboss_rects: list[Rect] = field(default_factory=list)
+    wall_rects: list[Rect] = field(default_factory=list)  # grooves down the window walls, cut full height
     deboss_labels: list[Label] = field(default_factory=list)
     front_text: Label | None = None  # raised "front" on the toe piece
+    arrows: list[Rect] = field(default_factory=list)  # bounding boxes of the debossed edge arrows (drawn by the FS)
     heel_rest: bool = False          # piece can carry the optional heel rest
 
     def mark_rects(self) -> list[Rect]:
-        rects = list(self.deboss_rects) + [l.box for l in self.deboss_labels]
+        rects = list(self.deboss_rects) + list(self.wall_rects) + [l.box for l in self.deboss_labels] + list(self.arrows)
         if self.front_text:
             rects.append(self.front_text.box)
         return rects
+
+    def block(self, front_margin: float, rear_margin: float) -> tuple[float, float]:
+        """Block faces (front, rear) for margins measured from the outermost hole row centres."""
+        ys = [y for _, y in self.holes]
+        return max(max(ys) + front_margin, self.min_front), min(min(ys) - rear_margin, self.min_rear)
 
     def window_rect(self) -> Rect:
         w, l = self.window
@@ -124,26 +131,50 @@ def _text_box(text: str, height: float, x0: float, y0: float) -> Label:
     return Label(text, (x0, y0, x0 + height * TEXT_WIDTH_PER_CHAR * len(text), y0 + height))
 
 
+# Wall grooves start this far inside the window so the cut never leaves a coplanar sliver.
+WALL_OVERLAP = 0.1
+
+
+def _side_wall_groove(jig: RodJig, half_width: float, y: float) -> list[Rect]:
+    """Grooves down both side walls of a window at y (continuing a datum line or tick)."""
+    lw, d = jig.line_width / 2, jig.deboss_depth
+    return [(half_width - WALL_OVERLAP, y - lw, half_width + d, y + lw), (-half_width - d, y - lw, -half_width + WALL_OVERLAP, y + lw)]
+
+
+def _end_wall_grooves(jig: RodJig, half_length: float) -> list[Rect]:
+    """Grooves down both end walls of a window on the ski centreline."""
+    lw, d = jig.line_width / 2, jig.deboss_depth
+    return [(-lw, half_length - WALL_OVERLAP, lw, half_length + d), (-lw, -half_length - d, lw, -half_length + WALL_OVERLAP)]
+
+
 def _crosshair(jig: RodJig, width: float, length: float) -> list[Rect]:
-    """Centreline marks beyond the window ends and datum marks beyond the window sides."""
+    """Centreline marks beyond the window ends, and datum lines from the window sides out into the edge arrows."""
     lw, c = jig.line_width / 2, jig.crosshair_length
     w, l = width / 2, length / 2
+    reach = jig.edge_x - jig.arrow_depth + 1.0  # 1 mm into the arrowhead so the grooves join
     return [
         (-lw, l, lw, l + c), (-lw, -l - c, lw, -l),   # ski centreline
-        (w, -lw, w + c, lw), (-w - c, -lw, -w, lw),   # datum line
+        (w, -lw, reach, lw), (-reach, -lw, -w, lw),   # datum line
     ]
+
+
+def _arrows(jig: RodJig) -> list[Rect]:
+    """Bounding boxes of the 50 degree edge arrowheads pointing at the datum line."""
+    half = jig.arrow_depth * math.tan(math.radians(25))
+    e = jig.edge_x
+    return [(e - jig.arrow_depth, -half, e, half), (-e, -half, -e + jig.arrow_depth, half)]
 
 
 def toe_layout(binding: Binding, jig: RodJig) -> PieceLayout:
     holes = binding.geometry.toe_holes()
     w, l = jig.toe_window_width, jig.toe_window_length
     reach = l / 2 + jig.crosshair_length + jig.datum_margin
-    front = max(max(y for _, y in holes) + jig.block_margin, reach)
-    rear = min(min(y for _, y in holes) - jig.block_margin, -reach)
-    # raised "front" on the left front corner of the top face
+    # raised "front" near the left side, just ahead of the front hole row (independent of the block length)
     h = jig.front_text_height
-    text = _text_box("front", h, -jig.edge_x + jig.arrow_depth + 0.4, front - 11 - h)
-    return PieceLayout("toe", holes, front, rear, (w, l), _crosshair(jig, w, l), [], text)
+    text = _text_box("front", h, -jig.edge_x + jig.arrow_depth + 0.4, max(y for _, y in holes) + 4.0)
+    min_front = max(reach, text.box[3] + jig.datum_margin)
+    walls = _side_wall_groove(jig, w / 2, 0.0) + _end_wall_grooves(jig, l / 2)
+    return PieceLayout("toe", holes, min_front, -reach, (w, l), _crosshair(jig, w, l), walls, [], text, _arrows(jig))
 
 
 def heel_layout(binding: Binding, jig: RodJig) -> PieceLayout:
@@ -153,6 +184,7 @@ def heel_layout(binding: Binding, jig: RodJig) -> PieceLayout:
     w = jig.heel_window_width
     l = 2 * (half_range + jig.heel_window_margin)
     rects = _crosshair(jig, w, l)
+    walls = _side_wall_groove(jig, w / 2, 0.0) + _end_wall_grooves(jig, l / 2)
 
     # Adjustment scale on both window sides. A tick at y = -s means: line the ski's heel-insert line up here
     # and the heel unit ends up s mm long of centre (+s = boot at the long end, toward the rear of the window).
@@ -168,6 +200,7 @@ def heel_layout(binding: Binding, jig: RodJig) -> PieceLayout:
         length = jig.tick_major_length if major else jig.tick_minor_length
         y = -s
         rects += [(w / 2, y - lw, w / 2 + length, y + lw), (-w / 2 - length, y - lw, -w / 2, y + lw)]
+        walls += _side_wall_groove(jig, w / 2, y)
 
     h = jig.label_height
     x0 = lw + 0.8
@@ -180,9 +213,8 @@ def heel_layout(binding: Binding, jig: RodJig) -> PieceLayout:
     reach_rear = min(-l / 2 - jig.crosshair_length, labels[1].box[1]) - jig.datum_margin
     rest_front = jig.heel_rest_step_length + jig.datum_margin
     rest_rear = -jig.heel_rest_wall_length - jig.datum_margin
-    front = max(max(y for _, y in holes) + jig.block_margin, reach_front, rest_front)
-    rear = min(min(y for _, y in holes) - jig.block_margin, reach_rear, rest_rear)
-    return PieceLayout("heel", holes, front, rear, (w, l), rects, labels, None, heel_rest=True)
+    return PieceLayout("heel", holes, max(reach_front, rest_front), min(reach_rear, rest_rear), (w, l), rects, walls,
+                       labels, None, _arrows(jig), heel_rest=True)
 
 
 def _rect_circle_gap(rect: Rect, centre: Point, radius: float) -> float:
@@ -212,9 +244,9 @@ def clearance_problems(piece: PieceLayout, jig: RodJig) -> list[str]:
         if cx - r < lo + jig.min_wall or cx + r > hi - jig.min_wall:
             problems.append(f"{piece.name}: hole at ({cx:g}, {cy:g}) breaks into a rod pocket")
 
-    for rect in [win] + piece.deboss_rects:
-        if rect[0] < lo + jig.min_wall or rect[2] > hi - jig.min_wall:
-            problems.append(f"{piece.name}: {tuple(round(v, 2) for v in rect)} leaves the solid centre section")
+    # Through-windows must stay on the solid centre section; shallow debossed marks may cross the top over the rod pockets.
+    if win[0] < lo + jig.min_wall or win[2] > hi - jig.min_wall:
+        problems.append(f"{piece.name}: window {tuple(round(v, 2) for v in win)} leaves the solid centre section")
     return problems
 
 
