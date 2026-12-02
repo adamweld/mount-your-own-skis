@@ -8,18 +8,22 @@ from pathlib import Path
 
 from .bindings import BindingError, load_binding, load_bindings
 from .featurescript import render_rod_jig
+from .pdf_template import TemplateLayoutError, render_template
 from .rod_jig import JigError, load_rod_jig
 
 
 def _build(args) -> int:
     jig = load_rod_jig(args.jig)
-    out = Path(args.out) / "featurescript"
-    out.mkdir(parents=True, exist_ok=True)
+    fs_dir = Path(args.out) / "featurescript"
+    pdf_dir = Path(args.out) / "templates"
+    fs_dir.mkdir(parents=True, exist_ok=True)
     for binding in load_bindings(args.bindings):
         if args.only and binding.id not in args.only:
             continue
-        path = out / f"{binding.id}_rod_jig.fs"
+        path = fs_dir / f"{binding.id}_rod_jig.fs"
         path.write_text(render_rod_jig(binding, jig))
+        print(f"wrote {path}")
+        path = render_template(binding, pdf_dir / f"{binding.id}_drilling_template_{args.lang}.pdf", lang=args.lang)
         print(f"wrote {path}")
     return 0
 
@@ -60,6 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--jig", default="jigs/rod_jig.toml")
     p.add_argument("--out", default="build")
     p.add_argument("--only", nargs="*", help="binding ids to build (default: all)")
+    p.add_argument("--lang", default="en", help="language for printed templates (default: en)")
     p.set_defaults(func=_build)
 
     p = sub.add_parser("list", help="list binding records")
@@ -74,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (BindingError, JigError) as e:
+    except (BindingError, JigError, TemplateLayoutError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
 

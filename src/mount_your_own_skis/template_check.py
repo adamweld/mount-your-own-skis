@@ -67,15 +67,13 @@ def _template_page(doc):
 def _holes(segs):
     arms = [((x0 + x1) / 2, (y0 + y1) / 2) for x0, y0, x1, y1, d in segs
             if len(d["items"]) == 1 and not _solid(d) and 1.0 < ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5 < 4.0]
+    # Single-linkage grouping: an arm joins a hole if it is within 5 mm of any arm already in it (opposite arms
+    # of one crosshair are ~4 mm apart; neighbouring holes are tens of mm apart). Independent of drawing order.
     holes: list[list[tuple[float, float]]] = []
     for mx, my in arms:
-        for h in holes:
-            cx, cy = statistics.fmean(p[0] for p in h), statistics.fmean(p[1] for p in h)
-            if abs(cx - mx) < 3 and abs(cy - my) < 3:
-                h.append((mx, my))
-                break
-        else:
-            holes.append([(mx, my)])
+        near = [h for h in holes if any((px - mx) ** 2 + (py - my) ** 2 < 25.0 for px, py in h)]
+        merged = [(mx, my)] + [p for h in near for p in h]
+        holes = [h for h in holes if h not in near] + [merged]
     centres = [(statistics.fmean(p[0] for p in h), statistics.fmean(p[1] for p in h)) for h in holes if len(h) == 4]
     if len(centres) != 8:
         raise TemplateError(f"expected 8 hole crosshairs, found {len(centres)}")

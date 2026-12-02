@@ -32,9 +32,7 @@ wheels = [
 name = "mount-your-own-skis"
 version = "0.1.0"
 source = { editable = "." }
-
-[package.optional-dependencies]
-pdf = [
+dependencies = [
     { name = "pymupdf" },
 ]
 
@@ -44,8 +42,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pymupdf", marker = "extra == 'pdf'", specifier = ">=2.2" }]
-provides-extras = ["pdf"]
+requires-dist = [{ name = "pymupdf", specifier = ">=2.2" }]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=9.2.0" }]
