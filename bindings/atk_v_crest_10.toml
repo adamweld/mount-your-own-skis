@@ -1,0 +1,48 @@
+# ATK V-Crest 10 — mounting geometry
+# Conventions: see bindings/README.md
+#   x along the ski, + toward the tip; widths are centre-to-centre across the ski.
+#   every *_offset = position(thing) - position(its datum), + means in front of the datum.
+
+schema_version = 1
+length_unit = "mm"
+
+[binding]
+manufacturer = "ATK"
+model = "V-Crest 10"
+variants = ["LT", "BR"]        # template is shared: "V-CREST 10 LT / BR"
+toe_datum = "pin_axis"         # "pin_axis" (tech) | "boot_toe" (alpine)
+
+[geometry]
+toe_front_row_width = 30.0
+toe_rear_row_width = 45.0
+toe_row_spacing = 35.2         # template; ATK's published "35" is rounded
+toe_rear_row_offset = -21.7    # rear toe holes are 21.7 behind the pin axis
+
+heel_front_row_width = 45.0
+heel_rear_row_width = 25.0
+heel_row_spacing = 59.4        # template; ATK's published "60" is rounded
+heel_front_row_offset = 10.6   # front heel holes are 10.6 in front of the heel insert end, heel at centre of range
+
+heel_adjust_length = 20.0      # total travel, centred on nominal (±10)
+heel_gap = 4.0                 # insert-to-heel-pins gap assumed at nominal (ATK 4 mm gauge)
+
+# Derived (not stored, for reference):
+#   toe_front_row_offset  = toe_rear_row_offset + toe_row_spacing     = +13.5
+#   heel_rear_row_offset  = heel_front_row_offset - heel_row_spacing  = -48.8
+
+[source]
+template_file = "V-CREST.pdf"
+template_revision = "REV. 00 del 29/05/2017"
+template_page = 3              # English template page; page 2 (Italian) is identical
+extracted_with = "check_atk_template.py (vector crosshair centres; 150 mm scale bar measured 150.00)"
+extracted_on = 2026-12-01
+heel_adjust_length_source = [
+  "https://www.alpinstore.com/en/634983-atk-v-crest-10-br---91mm-.html",
+  "https://skimo.co/atk-v-crest-bindings",
+  "https://evo.com/alpine-touring-ski-bindings/atk-v-crest-10",
+]
+notes = """
+Toe holes: punch with SOLID LINE 1 on the ski centreline and SOLID LINE 2 on the boot pin axis.
+Heel holes: SOLID LINE 3 on the rear end of the boot heel insert, heel unit at mid-adjustment.
+Drill diameter/depth follow the ski manufacturer's spec.
+"""

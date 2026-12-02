@@ -1,0 +1,27 @@
+[project]
+name = "mount-your-own-skis"
+version = "0.1.0"
+description = "Ski binding mounting jigs and drilling templates generated from binding geometry records"
+readme = "README.md"
+authors = [
+    { name = "Adam Weld", email = "adam.weld@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = []
+
+[project.scripts]
+mount-your-own-skis = "mount_your_own_skis:main"
+
+[project.optional-dependencies]
+pdf = [
+    "pymupdf>=2.2",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

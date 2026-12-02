@@ -1,0 +1,65 @@
+# Rod jig — design parameters shared by every binding.
+# Separate toe and heel pieces clip onto two round rods (hook onto the right rod, swing down onto the left).
+# All lengths in mm. x = across the ski, y = along the ski (+ toward the tip), z = up.
+
+schema_version = 1
+length_unit = "mm"
+
+[rods]
+rod_diameter = 12.7            # 1/2" rod
+rod_spacing = 82.7             # centre to centre
+rod_length = 508.0             # 20" (model only)
+
+[profile]                      # saddle cross-section
+profile_height = 20.0          # flat bottom to top face
+side_margin = 13.0             # rod centre to outer side face
+floor_below_rod = 2.0          # flat bottom below the rods
+hook_offset = 2.0              # hook tip offset from the right rod centre
+
+[blocks]
+block_margin = 20.0            # block extends this far beyond the outermost hole centres
+datum_margin = 4.0             # extra material beyond the alignment marks
+set_screw_diameter = 2.8       # side hole into the right rod pocket
+layout_spacing = 280.0         # toe datum to heel datum in the model only (not a mount value)
+
+[bushings]
+press_fit_hole_diameter = 11.95
+printed_hole_diameter = 7.98
+printed_cone_height = 15.0     # cone rises this far above the jig top
+printed_cone_base_diameter = 20.0
+printed_cone_top_diameter = 13.0
+
+[windows]                      # through-windows for sighting the lines marked on the ski
+toe_window_width = 8.0         # across the ski
+toe_window_length = 16.0       # along the ski
+heel_window_width = 16.0
+heel_window_margin = 2.0       # beyond each end of the adjustment scale
+window_corner_radius = 2.0
+min_wall = 1.5                 # min material between a window and a hole / cone footprint
+
+[marks]
+deboss_depth = 0.4
+line_width = 0.6
+crosshair_length = 6.0         # datum and centreline marks, outward from the window edge
+tick_step = 1.0                # heel adjustment scale
+tick_minor_length = 1.5
+tick_major_length = 3.0
+tick_major_every = 5.0
+label_height = 2.5             # debossed SHORT / LONG
+raised_height = 0.5            # raised edge arrows and "front" text
+arrow_depth = 5.0              # edge arrow, edge to tip
+front_text_height = 5.0
+mark_clearance = 0.5           # min gap between any mark and a hole / cone footprint
+
+[heel_rest]                    # optional L-shaped boot heel rest on the heel datum
+heel_rest_width = 20.0
+heel_rest_wall_length = 15.0   # behind the datum
+heel_rest_wall_height = 15.0
+heel_rest_step_length = 20.0   # in front of the datum
+heel_rest_step_height = 5.0
+
+[fit_plates]                   # flat plates to check hole spacing against a real binding
+plate_hole_diameter = 5.2
+plate_thickness = 11.0
+plate_margin = 6.0
+plate_chamfer = 2.5
