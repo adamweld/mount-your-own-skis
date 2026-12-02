@@ -195,7 +195,8 @@ function buildPiece(context is Context, id is Id, J is map, piece is map, datumY
         adds = append(adds, raisedText(context, id + "raised", J, piece.front_text, datumY, topZ));
     if (heelRest)
         adds = append(adds, heelRestBody(context, id + "rest", J, datumY, topZ));
-    opBoolean(context, id + "add", { "tools" : qUnion(adds), "operationType" : BooleanOperationType.UNION });
+    if (size(adds) > 1) // nothing to add for e.g. a press-fit heel piece without the rest; a 1-body union fails
+        opBoolean(context, id + "add", { "tools" : qUnion(adds), "operationType" : BooleanOperationType.UNION });
 
     // Cuts
     var tools = [];

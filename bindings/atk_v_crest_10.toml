@@ -30,6 +30,18 @@ heel_gap = 4.0                 # insert-to-heel-pins gap assumed at nominal (ATK
 #   toe_front_row_offset  = toe_rear_row_offset + toe_row_spacing     = +13.5
 #   heel_rear_row_offset  = heel_front_row_offset - heel_row_spacing  = -48.8
 
+[verification]
+# "verified" only after a person has checked the dimensions against the binding (fit-check plates, the binding on a
+# printout, or a ruler on the binding) and filled in who/when/how. Automated checks below do not count.
+status = "unverified"
+verified_by = ""
+verified_on = ""
+method = ""
+automated_checks = [
+  "check-template vs ATK V-CREST.pdf (REV. 00 del 29/05/2017): all 8 measured values match to 0.01 mm (2026-12-01)",
+]
+uncertain = ["heel_adjust_length"]   # 20 mm from retailer specs, not from ATK
+
 [source]
 template_file = "V-CREST.pdf"
 template_revision = "REV. 00 del 29/05/2017"

@@ -23,6 +23,7 @@ def minimal(**geometry_overrides):
         "schema_version": 1, "length_unit": "mm",
         "binding": {"manufacturer": "Test", "model": "Binding", "toe_datum": "pin_axis"},
         "geometry": geometry,
+        "verification": {"status": "unverified"},
     }
 
 
@@ -62,3 +63,34 @@ def test_rejects_bad_toe_datum():
 def test_rejects_non_numeric():
     with pytest.raises(BindingError, match="number"):
         parse_binding(minimal(toe_row_spacing="35"), "x")
+
+
+def test_verified_needs_a_person():
+    data = minimal()
+    data["verification"] = {"status": "verified"}
+    with pytest.raises(BindingError, match="sign-off"):
+        parse_binding(data, "x")
+
+
+def test_verified_record():
+    import datetime
+    data = minimal()
+    data["verification"] = {"status": "verified", "verified_by": "A. Tester", "verified_on": datetime.date(2026, 12, 1),
+                            "method": "fit-check plates on the binding"}
+    assert parse_binding(data, "x").is_verified
+
+
+def test_uncertain_values_block_verification():
+    import datetime
+    data = minimal()
+    data["verification"] = {"status": "verified", "verified_by": "A. Tester", "verified_on": datetime.date(2026, 12, 1),
+                            "method": "ruler", "uncertain": ["heel_gap"]}
+    with pytest.raises(BindingError, match="uncertain"):
+        parse_binding(data, "x")
+
+
+def test_uncertain_keys_must_exist():
+    data = minimal()
+    data["verification"] = {"status": "unverified", "uncertain": ["toe_length"]}
+    with pytest.raises(BindingError, match="unknown"):
+        parse_binding(data, "x")

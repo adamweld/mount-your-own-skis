@@ -1,0 +1,58 @@
+# Ski Trab Titan Vario.2 — mounting geometry
+# Conventions: see bindings/README.md
+#   x along the ski, + toward the tip; widths are centre-to-centre across the ski.
+#   every *_offset = position(thing) - position(its datum), + means in front of the datum.
+#
+# Hole patterns come from the "Ski Trab" rod jig Part Studio (the original Onshape jig this project grew
+# from), not from a Ski Trab paper template. The datum offsets are interpretations of that jig's reference points.
+
+schema_version = 1
+length_unit = "mm"
+
+[binding]
+manufacturer = "Ski Trab"
+model = "Titan Vario.2"
+variants = []
+toe_datum = "pin_axis"
+
+[geometry]
+toe_front_row_width = 30.0     # jig sketch: toe rectangle 30 wide
+toe_rear_row_width = 30.0
+toe_row_spacing = 27.0         # jig sketch: toe rectangle 27 long
+toe_rear_row_offset = -27.5    # jig toe reference point is 0.5 ahead of the front row; assumed to be the pin axis
+
+heel_front_row_width = 45.5    # jig sketch: heel rectangle 45.5 wide
+heel_rear_row_width = 45.5
+heel_row_spacing = 37.0        # jig sketch: heel rectangle 37 long
+heel_front_row_offset = 7.5    # jig heel-stop face is 7.5 behind the front row; assumed to be the boot heel (insert end)
+
+heel_adjust_length = 24.0      # retailer spec (rental version: 34)
+heel_gap = 0.75                # retailer spec
+
+# Derived (not stored, for reference):
+#   toe_front_row_offset  = toe_rear_row_offset + toe_row_spacing     = -0.5
+#   heel_rear_row_offset  = heel_front_row_offset - heel_row_spacing  = -29.5
+
+[verification]
+# "verified" only after a person has checked the dimensions against the binding and filled in who/when/how.
+status = "unverified"
+verified_by = ""
+verified_on = ""
+method = ""
+automated_checks = []
+uncertain = ["toe_rear_row_offset", "heel_front_row_offset", "heel_adjust_length", "heel_gap"]
+
+[source]
+jig_model = "Onshape document c9180b5b2aeee5142209d2b1, Part Studio 'Ski Trab' (element a1f3a707896715c1ae90e8cd), sketch 'holes!'"
+extracted_on = 2026-12-01
+heel_adjust_length_source = [
+  "https://www.telemark-pyrenees.com/binding/trab-titan-vario2-2026-red",
+  "https://www.alpinstore.com/en/591935-skitrab-binding-titan-vario2-blue-blue.html",
+  "https://skimo.co/ski-trab-titan-vario-2",
+]
+heel_gap_source = "https://skimo.co/tech-binding-heel-gaps"
+notes = """
+Widths and row spacings are dimensioned constraints in the jig sketch and are the most reliable values here.
+Check toe_rear_row_offset (toe holes vs. pin axis) and heel_front_row_offset (heel holes vs. boot heel, heel at
+mid-adjustment) against a Ski Trab paper template or the bindings before drilling.
+"""

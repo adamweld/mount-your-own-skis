@@ -29,11 +29,12 @@ printed_cone_base_diameter = 20.0
 printed_cone_top_diameter = 13.0
 
 [windows]                      # through-windows for sighting the lines marked on the ski
-toe_window_width = 16.0        # across the ski (limited by the printed cone footprints of the front toe holes)
+toe_window_width = 16.0        # across the ski; maximum, narrowed per binding to clear hole / cone footprints
 toe_window_length = 8.0        # along the ski
-heel_window_width = 16.0
+heel_window_width = 16.0       # maximum, narrowed per binding (window and scale ticks must clear the footprints)
 heel_window_margin = 2.0       # beyond each end of the adjustment scale
 window_corner_radius = 2.0
+window_min_width = 5.0         # a binding whose holes leave less room than this fails the build
 min_wall = 1.5                 # min material between a window and a hole / cone footprint
 
 [marks]

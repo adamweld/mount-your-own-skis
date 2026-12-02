@@ -52,11 +52,18 @@ def _piece(piece: PieceLayout) -> str:
 
 
 def feature_name(binding: Binding) -> str:
-    return f"Rod jig - {binding.display_name}"
+    return f"Rod jig - {binding.display_name}" + ("" if binding.is_verified else " (UNVERIFIED)")
 
 
 def render_rod_jig(binding: Binding, jig: RodJig, header: str = "Generated file: do not edit; regenerate from the TOML sources.") -> str:
     toe, heel = binding_layout(binding, jig)
+    v = binding.verification
+    if v.is_verified:
+        header += f"\n// Dimensions verified by {v.verified_by} on {v.verified_on} ({v.method})."
+    else:
+        header += ("\n// UNVERIFIED: these dimensions have not yet been checked by a person against the binding."
+                   + (f" Inferred, not measured: {', '.join(v.uncertain)}." if v.uncertain else "")
+                   + " Check them before drilling.")
     values = {
         "GENERATED_HEADER": header,
         "BINDING_NAME": binding.display_name,

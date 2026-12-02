@@ -70,7 +70,8 @@ def test_render_has_no_placeholders_and_injects_holes():
     fs = render_rod_jig(VCREST, JIG)
     assert "{{" not in fs
     assert fs.startswith("FeatureScript ")
-    assert '"Rod jig - ATK V-Crest 10"' in fs
+    assert '"Rod jig - ATK V-Crest 10 (UNVERIFIED)"' in fs
+    assert "// UNVERIFIED" in fs
     assert "set_screw" not in fs and "setScrew" not in fs
     assert "[-15, 13.5], [15, 13.5], [-22.5, -21.7], [22.5, -21.7]" in fs
     assert "[-22.5, 10.6], [22.5, 10.6], [-12.5, -48.8], [12.5, -48.8]" in fs
@@ -93,3 +94,9 @@ def test_window_walls_carry_every_mark():
             on_side = x0 < w < x1 or x0 < -w < x1
             on_end = y0 < l < y1 or y0 < -l < y1
             assert on_side or on_end
+
+
+def test_union_guarded_for_pieces_with_nothing_to_add():
+    # press-fit heel piece without rest or raised text has no bodies to union; Onshape rejects a 1-body boolean
+    fs = render_rod_jig(VCREST, JIG)
+    assert "if (size(adds) > 1)" in fs

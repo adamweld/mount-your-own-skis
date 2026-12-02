@@ -31,3 +31,10 @@ def test_too_long_for_page(tmp_path):
     huge = replace(VCREST, geometry=replace(VCREST.geometry, heel_row_spacing=180.0))
     with pytest.raises(TemplateLayoutError):
         render_template(huge, tmp_path / "x.pdf")
+
+
+def test_unverified_banner(tmp_path):
+    import pymupdf
+    pdf = render_template(VCREST, tmp_path / "x.pdf")
+    assert not VCREST.is_verified
+    assert "UNVERIFIED" in pymupdf.open(pdf)[0].get_text()

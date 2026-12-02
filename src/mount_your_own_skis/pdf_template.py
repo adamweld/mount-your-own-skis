@@ -22,6 +22,7 @@ PAGE_W, PAGE_H = 297.0, 210.0  # A4 landscape
 
 BLACK = (0, 0, 0)
 GREY = (0.45, 0.45, 0.45)
+RED = (0.8, 0.0, 0.0)
 LINE = 0.35            # solid line width
 THIN = 0.18
 CENTRE_DASH = "[12 2 2 2] 0"    # centre-line style for crosshair arms (pt)
@@ -107,6 +108,14 @@ def render_template(binding: Binding, path: str | Path, lang: str = "en") -> Pat
     pg.text(15, 16, s["title"].format(name=binding.display_name), size=16, bold=True)
     pg.text(15, 23, s["subtitle"], size=8.5, color=GREY)
     pg.text(15, 28.5, s["print_note"], size=8.5, bold=True)
+    v = binding.verification
+    rect = pymupdf.Rect(15 * MM, 31.5 * MM, (PAGE_W - 15) * MM, 41 * MM)
+    if v.is_verified:
+        page.insert_textbox(rect, s["verified"].format(who=v.verified_by, date=v.verified_on, method=v.method),
+                            fontname="helv", fontsize=8, color=GREY)
+    else:
+        text = s["unverified"] + (s["uncertain"].format(keys=", ".join(v.uncertain)) if v.uncertain else "")
+        page.insert_textbox(rect, text, fontname="hebo", fontsize=8.5, color=RED)
 
     # Cut outline around the strip
     top, bottom = yc - strip_half, yc + strip_half
@@ -133,7 +142,11 @@ def render_template(binding: Binding, path: str | Path, lang: str = "en") -> Pat
         pg.text(x + 3.2, y - 3.2, label, size=9, bold=True)
 
     # Part labels
-    pg.text(x2 - toe_front - 12, top + 7, s["toe_part"], size=9, bold=True)
+    toe_label_w = pymupdf.get_text_length(s["toe_part"], fontname="hebo", fontsize=9) / MM
+    toe_label_x = strip_left + 8
+    if toe_label_x + toe_label_w > x2 - 1.5:   # would cross SOLID LINE 2: put it just behind the line instead
+        toe_label_x = x2 + 2
+    pg.text(toe_label_x, top + 7, s["toe_part"], size=9, bold=True)
     pg.text(x3 + 14, top + 7, s["heel_part"], size=9, bold=True)
 
     # FRONT arrow pointing at the ski tip (page left), just above the centreline

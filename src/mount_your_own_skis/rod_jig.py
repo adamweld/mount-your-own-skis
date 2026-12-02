@@ -23,7 +23,7 @@ REQUIRED_KEYS = (
     "press_fit_hole_diameter", "printed_hole_diameter", "printed_cone_height",
     "printed_cone_base_diameter", "printed_cone_top_diameter",
     "toe_window_width", "toe_window_length", "heel_window_width", "heel_window_margin",
-    "window_corner_radius", "min_wall",
+    "window_corner_radius", "window_min_width", "min_wall",
     "deboss_depth", "line_width", "crosshair_length", "tick_step", "tick_minor_length",
     "tick_major_length", "tick_major_every", "label_height", "raised_height", "arrow_depth",
     "front_text_height", "mark_clearance",
@@ -147,15 +147,72 @@ def _end_wall_grooves(jig: RodJig, half_length: float) -> list[Rect]:
     return [(-lw, half_length - WALL_OVERLAP, lw, half_length + d), (-lw, -half_length - d, lw, -half_length + WALL_OVERLAP)]
 
 
-def _crosshair(jig: RodJig, width: float, length: float) -> list[Rect]:
-    """Centreline marks beyond the window ends, and datum lines from the window sides out into the edge arrows."""
+def _footprint(jig: RodJig) -> float:
+    """Radius kept clear around every hole: the larger of the press-fit bushing hole and the printed cone base."""
+    return max(jig.press_fit_hole_diameter, jig.printed_cone_base_diameter) / 2
+
+
+def _max_half_width(holes: list[Point], radius: float, y0: float, y1: float, clearance: float) -> float:
+    """Largest X such that the band |x| <= X, y0 <= y <= y1 stays `clearance` clear of every hole footprint."""
+    limit = math.inf
+    rr = radius + clearance
+    for cx, cy in holes:
+        dy = max(y0 - cy, 0.0, cy - y1)
+        if dy < rr:
+            limit = min(limit, abs(cx) - math.sqrt(rr * rr - dy * dy))
+    return limit
+
+
+def _clear_segments(a: float, b: float, holes: list[Point], radius: float, half_band: float, clearance: float,
+                    min_length: float = 1.0) -> list[tuple[float, float]]:
+    """Parts of the x-interval [a, b] on the band |y| <= half_band that stay clear of every hole footprint."""
+    rr = radius + clearance
+    blocked = []
+    for cx, cy in holes:
+        dy = max(abs(cy) - half_band, 0.0)
+        if dy < rr:
+            h = math.sqrt(rr * rr - dy * dy)
+            blocked.append((cx - h, cx + h))
+    segments, start = [], a
+    for lo, hi in sorted(blocked):
+        if hi <= start or lo >= b:
+            continue
+        if lo > start:
+            segments.append((start, lo))
+        start = max(start, hi)
+    if start < b:
+        segments.append((start, b))
+    return [(x0, x1) for x0, x1 in segments if x1 - x0 >= min_length]
+
+
+def _crosshair(jig: RodJig, width: float, length: float, holes: list[Point]) -> list[Rect]:
+    """Centreline marks beyond the window ends, and datum lines from the window sides out into the edge arrows,
+    broken where they would cross a hole / printed cone footprint."""
     lw, c = jig.line_width / 2, jig.crosshair_length
     w, l = width / 2, length / 2
     reach = jig.edge_x - jig.arrow_depth + 1.0  # 1 mm into the arrowhead so the grooves join
-    return [
-        (-lw, l, lw, l + c), (-lw, -l - c, lw, -l),   # ski centreline
-        (w, -lw, reach, lw), (-reach, -lw, -w, lw),   # datum line
-    ]
+    rects = [(-lw, l, lw, l + c), (-lw, -l - c, lw, -l)]  # ski centreline
+    r = _footprint(jig)
+    for x0, x1 in _clear_segments(w, reach, holes, r, lw, jig.mark_clearance):
+        rects.append((x0, -lw, x1, lw))
+    mirrored = [(-x, y) for x, y in holes]
+    for x0, x1 in _clear_segments(w, reach, mirrored, r, lw, jig.mark_clearance):
+        rects.append((-x1, -lw, -x0, lw))
+    return rects
+
+
+def _window_half_width(binding: Binding, jig: RodJig, piece: str, holes: list[Point], configured_width: float,
+                       half_length: float, tick_band: float | None = None) -> float:
+    """Configured half width, narrowed until the window (and any scale ticks beside it) clear every footprint."""
+    r = _footprint(jig)
+    w = min(configured_width / 2, _max_half_width(holes, r, -half_length, half_length, jig.min_wall))
+    if tick_band is not None:
+        lw = jig.line_width / 2
+        w = min(w, _max_half_width(holes, r, -tick_band - lw, tick_band + lw, jig.mark_clearance) - jig.tick_major_length)
+    if 2 * w < jig.window_min_width:
+        raise JigError(f"{binding.id}: {piece} window would be {max(2 * w, 0):.1f} mm wide (minimum {jig.window_min_width:g}); "
+                       "the holes are too close to the datum")
+    return w
 
 
 def _arrows(jig: RodJig) -> list[Rect]:
@@ -167,23 +224,24 @@ def _arrows(jig: RodJig) -> list[Rect]:
 
 def toe_layout(binding: Binding, jig: RodJig) -> PieceLayout:
     holes = binding.geometry.toe_holes()
-    w, l = jig.toe_window_width, jig.toe_window_length
+    l = jig.toe_window_length
+    w = 2 * _window_half_width(binding, jig, "toe", holes, jig.toe_window_width, l / 2)
     reach = l / 2 + jig.crosshair_length + jig.datum_margin
     # raised "front" near the left side, just ahead of the front hole row (independent of the block length)
     h = jig.front_text_height
     text = _text_box("front", h, -jig.edge_x + jig.arrow_depth + 0.4, max(y for _, y in holes) + 4.0)
     min_front = max(reach, text.box[3] + jig.datum_margin)
     walls = _side_wall_groove(jig, w / 2, 0.0) + _end_wall_grooves(jig, l / 2)
-    return PieceLayout("toe", holes, min_front, -reach, (w, l), _crosshair(jig, w, l), walls, [], text, _arrows(jig))
+    return PieceLayout("toe", holes, min_front, -reach, (w, l), _crosshair(jig, w, l, holes), walls, [], text, _arrows(jig))
 
 
 def heel_layout(binding: Binding, jig: RodJig) -> PieceLayout:
     g = binding.geometry
     holes = g.heel_holes()
     half_range = g.heel_adjust_length / 2
-    w = jig.heel_window_width
     l = 2 * (half_range + jig.heel_window_margin)
-    rects = _crosshair(jig, w, l)
+    w = 2 * _window_half_width(binding, jig, "heel", holes, jig.heel_window_width, l / 2, tick_band=half_range)
+    rects = _crosshair(jig, w, l, holes)
     walls = _side_wall_groove(jig, w / 2, 0.0) + _end_wall_grooves(jig, l / 2)
 
     # Adjustment scale on both window sides. A tick at y = -s means: line the ski's heel-insert line up here
@@ -234,11 +292,11 @@ def clearance_problems(piece: PieceLayout, jig: RodJig) -> list[str]:
 
     for (cx, cy) in piece.holes:
         gap = _rect_circle_gap(win, (cx, cy), footprint)
-        if gap < jig.min_wall:
+        if gap < jig.min_wall - 1e-6:
             problems.append(f"{piece.name}: window is {gap:.2f} mm from hole at ({cx:g}, {cy:g}); need {jig.min_wall:g}")
         for rect in piece.mark_rects():
             gap = _rect_circle_gap(rect, (cx, cy), footprint)
-            if gap < jig.mark_clearance:
+            if gap < jig.mark_clearance - 1e-6:
                 problems.append(f"{piece.name}: mark {tuple(round(v, 2) for v in rect)} is {gap:.2f} mm from hole at ({cx:g}, {cy:g})")
         r = jig.press_fit_hole_diameter / 2
         if cx - r < lo + jig.min_wall or cx + r > hi - jig.min_wall:

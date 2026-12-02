@@ -35,6 +35,10 @@ STRINGS: dict[str, dict] = {
         "behind": "behind",
         "footer": "Generated from {record}{source}. Verify against the binding and the manufacturer's template before drilling.",
         "source_suffix": " (checked against {template}, {revision})",
+        "unverified": "UNVERIFIED: these dimensions have not yet been checked by a person against the binding. "
+                      "Check them (e.g. with the fit-check plates or the binding itself) before drilling.",
+        "uncertain": " Inferred, not measured: {keys}.",
+        "verified": "Dimensions verified by {who} on {date} ({method}).",
     },
 }
 

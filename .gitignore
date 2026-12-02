@@ -6,3 +6,4 @@ build/
 dist/
 # manufacturer templates are copyrighted: keep them out of the repo
 *.pdf
+.DS_Store

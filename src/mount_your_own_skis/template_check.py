@@ -88,10 +88,9 @@ def measure_template(pdf: str | Path) -> TemplateMeasurement:
     segs = _segments(page)
     holes = _holes(segs)
 
-    bar = max((abs(x1 - x0) for x0, y0, x1, y1, d in segs if abs(y1 - y0) < 0.05 and 140 < abs(x1 - x0) < 160), default=None)
-    vx = [(x0 + x1) / 2 for x0, y0, x1, y1, d in segs if _solid(d) and abs(x1 - x0) < 0.05 and abs(y1 - y0) > 20]
+    vsegs = [((x0 + x1) / 2, min(y0, y1), max(y0, y1)) for x0, y0, x1, y1, d in segs
+             if _solid(d) and abs(x1 - x0) < 0.05 and abs(y1 - y0) > 20]
     hy = [(y0 + y1) / 2 for x0, y0, x1, y1, d in segs if _solid(d) and abs(y1 - y0) < 0.05 and abs(x1 - x0) > 60]
-    vlines = [statistics.fmean(g) for g in _cluster(vx, 0.5)]
     hlines = [statistics.fmean(g) for g in _cluster(hy, 0.5)]
 
     rows = []
@@ -106,12 +105,23 @@ def measure_template(pdf: str | Path) -> TemplateMeasurement:
     centre_y = statistics.fmean(y for _, y in holes)
     if hlines:
         centre_y = min(hlines, key=lambda y: abs(y - centre_y))
+    # scale bar: the horizontal segment closest to 150 mm that is not the centreline
+    bars = [abs(x1 - x0) for x0, y0, x1, y1, d in segs
+            if abs(y1 - y0) < 0.05 and 140 < abs(x1 - x0) < 160 and abs((y0 + y1) / 2 - centre_y) > 5]
+    bar = min(bars, key=lambda length: abs(length - 150), default=None)
+    # datum line candidates: long solid vertical lines that reach the ski centreline (excludes logos, text, borders)
+    vx = [x for x, y0, y1 in vsegs if y0 - 1 <= centre_y <= y1 + 1]
+    vlines = [statistics.fmean(g) for g in _cluster(vx, 0.5)]
     symmetry = max(abs((r[0][1] + r[1][1]) / 2 - centre_y) for r in rows)
 
-    pins = next((x for x in vlines if rx[0] < x < rx[1]), None)
-    insert = next((x for x in vlines if rx[2] < x < rx[3]), None)
-    if pins is None or insert is None:
-        raise TemplateError("could not find SOLID LINE 2 (pins axis) and SOLID LINE 3 (heel insert end)")
+    # SOLID LINE 2 / 3: the long vertical line nearest each part's hole rows (the datum need not lie between them)
+    if len(vlines) < 2:
+        raise TemplateError("could not find SOLID LINE 2 (toe datum) and SOLID LINE 3 (heel datum)")
+    toe_mid, heel_mid = (rx[0] + rx[1]) / 2, (rx[2] + rx[3]) / 2
+    pins = min(vlines, key=lambda x: abs(x - toe_mid))
+    insert = min(vlines, key=lambda x: abs(x - heel_mid))
+    if pins == insert:
+        raise TemplateError("SOLID LINE 2 and SOLID LINE 3 resolve to the same line")
 
     # Page x grows toward the tail of the ski, so ski-forward offsets are (datum x - thing x).
     values = {

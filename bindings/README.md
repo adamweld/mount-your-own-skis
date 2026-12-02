@@ -31,6 +31,22 @@ Derived, not stored:
 `toe_front_row_offset = toe_rear_row_offset + toe_row_spacing`,
 `heel_rear_row_offset = heel_front_row_offset - heel_row_spacing`.
 
+## `[verification]`
+
+A record is only marked verified after **a person** has checked its dimensions against the binding itself, for
+example by test-fitting the binding on the printed template or on the fit-check plates, or by measuring it.
+Automated checks (such as `check-template` against a manufacturer PDF) are recorded but never count.
+
+| key | meaning |
+|---|---|
+| `status` | `"unverified"` or `"verified"` |
+| `verified_by`, `verified_on`, `method` | who checked, when (TOML date), and how; required for `"verified"` |
+| `automated_checks` | tool checks that have passed (informational) |
+| `uncertain` | geometry keys that are inferences rather than measurements; must be empty to verify |
+
+Unverified records still build, but every output says so: a red banner on the PDF, a header comment in the
+FeatureScript, and "(UNVERIFIED)" in the feature name.
+
 ## Per-mount values (not stored here)
 
 These describe one mount of one boot on one ski, so they belong to the mount, not the binding:

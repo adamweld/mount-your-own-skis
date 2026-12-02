@@ -7,6 +7,7 @@ position(thing) - position(its datum). Hole coordinates returned here are ``(acr
 
 from __future__ import annotations
 
+import datetime
 import re
 import tomllib
 from dataclasses import dataclass, field
@@ -14,6 +15,7 @@ from pathlib import Path
 
 SCHEMA_VERSION = 1
 TOE_DATUMS = ("pin_axis", "boot_toe")
+VERIFICATION_STATUSES = ("verified", "unverified")
 
 POSITIVE_KEYS = (
     "toe_front_row_width",
@@ -69,6 +71,21 @@ class Geometry:
 
 
 @dataclass(frozen=True)
+class Verification:
+    """Human sign-off on the dimensions. Automated checks are recorded but never count as verification."""
+    status: str = "unverified"
+    verified_by: str = ""
+    verified_on: datetime.date | None = None
+    method: str = ""
+    automated_checks: tuple[str, ...] = ()
+    uncertain: tuple[str, ...] = ()   # geometry keys that are inferences rather than measurements
+
+    @property
+    def is_verified(self) -> bool:
+        return self.status == "verified"
+
+
+@dataclass(frozen=True)
 class Binding:
     id: str
     manufacturer: str
@@ -76,12 +93,17 @@ class Binding:
     variants: tuple[str, ...]
     toe_datum: str
     geometry: Geometry
+    verification: Verification = field(default_factory=Verification)
     source: dict = field(default_factory=dict)
     path: Path | None = None
 
     @property
     def display_name(self) -> str:
         return f"{self.manufacturer} {self.model}"
+
+    @property
+    def is_verified(self) -> bool:
+        return self.verification.is_verified
 
 
 def _number(table: dict, key: str, where: str) -> float:
@@ -124,6 +146,8 @@ def parse_binding(data: dict, binding_id: str, path: Path | None = None) -> Bind
         if values[k] < 0:
             raise BindingError(f"{where}: '{k}' must be >= 0")
 
+    verification = _parse_verification(data.get("verification"), where)
+
     return Binding(
         id=binding_id,
         manufacturer=meta["manufacturer"].strip(),
@@ -131,9 +155,40 @@ def parse_binding(data: dict, binding_id: str, path: Path | None = None) -> Bind
         variants=tuple(meta.get("variants", ())),
         toe_datum=toe_datum,
         geometry=Geometry(**values),
+        verification=verification,
         source=dict(data.get("source", {})),
         path=path,
     )
+
+
+def _parse_verification(table, where: str) -> Verification:
+    if not isinstance(table, dict):
+        raise BindingError(f"{where}: missing [verification] table")
+    status = table.get("status")
+    if status not in VERIFICATION_STATUSES:
+        raise BindingError(f"{where}: [verification] status must be one of {VERIFICATION_STATUSES}, got {status!r}")
+    uncertain = tuple(table.get("uncertain", ()))
+    bad = set(uncertain) - set(GEOMETRY_KEYS)
+    if bad:
+        raise BindingError(f"{where}: [verification] uncertain lists unknown keys {sorted(bad)}")
+    verified_on = table.get("verified_on") or None
+    if verified_on is not None and not isinstance(verified_on, datetime.date):
+        raise BindingError(f"{where}: [verification] verified_on must be a TOML date, e.g. 2026-12-01")
+    v = Verification(
+        status=status,
+        verified_by=str(table.get("verified_by", "")).strip(),
+        verified_on=verified_on,
+        method=str(table.get("method", "")).strip(),
+        automated_checks=tuple(table.get("automated_checks", ())),
+        uncertain=uncertain,
+    )
+    if v.is_verified:
+        missing = [k for k in ("verified_by", "verified_on", "method") if not getattr(v, k)]
+        if missing:
+            raise BindingError(f"{where}: status \"verified\" needs a person's sign-off: fill in {missing}")
+        if uncertain:
+            raise BindingError(f"{where}: cannot be verified while values are listed as uncertain: {list(uncertain)}")
+    return v
 
 
 def load_binding(path: str | Path) -> Binding:
